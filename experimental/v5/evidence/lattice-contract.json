@@ -1,0 +1,7 @@
+{
+  "cases": 10000,
+  "failures": 0,
+  "visits": 481036,
+  "reference": 882238,
+  "scope": "CPU midpoint-lattice reference only; not shader execution"
+}

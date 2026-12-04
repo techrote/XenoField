@@ -16,7 +16,7 @@ export class SpectralRenderer {
     this.target=null;this.targetSize='';this.busy=false;this.closed=false;this.errors=[];this.samples=[];this.frameCount=0;this.allocations=0;
     this.onError=e=>{this.errors.push(e.error?.message||String(e));this.report('GPU validation error: '+this.errors.at(-1));this.closed=true;};
     device.addEventListener('uncapturederror',this.onError);
-    device.lost.then(info=>{this.closed=true;this.report('GPU device lost: '+info.message);});
+    device.lost.then(info=>{this.closed=true;if(!this.disposed)this.report('GPU device lost: '+info.message);});
   }
   static async create(canvas,report=console.error){
     if(!navigator.gpu)throw new Error('Native WebGPU unavailable on this origin/browser.');
@@ -109,7 +109,8 @@ export class SpectralRenderer {
     }finally{buffer?.destroy();this.busy=false;}
   }
   dispose(){
-    this.closed=true;
+    if(this.disposed)return;
+    this.disposed=true;this.closed=true;
     this.device.removeEventListener('uncapturederror',this.onError);
     this.context.unconfigure();
     this.target?.destroy();this.uniform?.destroy();this.device.destroy();
