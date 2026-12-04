@@ -1,0 +1,45 @@
+name: V5 spectral worlds qualification
+on:
+  pull_request:
+    branches: [main]
+    paths: ['experimental/v5/**', '.github/workflows/v5-qualification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and numerical contracts
+        run: |
+          for f in experimental/v5/*.js experimental/v5/*.mjs; do node --check "$f" || exit 1; done
+          node experimental/v5/contracts.mjs
+          node experimental/v5/lattice-contract.mjs
+      - name: Legacy source and regression checks
+        run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Bounded native WebGPU readback
+        run: python experimental/v5/browser-qualification.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spectral-worlds-browser-report
+          path: experimental/v5/evidence/browser-run/
+          if-no-files-found: warn
