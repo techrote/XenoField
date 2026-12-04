@@ -47,6 +47,29 @@ try:
         page.get_by_role("button",name="Remove",exact=True).click()
         assert page.locator("#volumeSelect option").count() == 2
         page.screenshot(path=str(out/"editor.png"))
+        with page.expect_download() as download:
+            page.locator("#save").click()
+        saved = download.value
+        saved.save_as(str(out/"scene-roundtrip.json"))
+        scene_data = (out/"scene-roundtrip.json").read_bytes()
+        page.locator("#load").set_input_files({"name":"invalid.json","mimeType":"application/json","buffer":b'{"schema":999}'})
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Import rejected')")
+        assert page.locator("#volumeSelect option").count() == 2
+        page.locator("#load").set_input_files({"name":"valid.json","mimeType":"application/json","buffer":scene_data})
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Scene imported')")
+        assert page.locator("#volumeSelect option").count() == 2
+        original = page.evaluate("""() => {
+          const sentinel=JSON.stringify({marker:'original V4.4b storage sentinel'});
+          localStorage.setItem('abyssal-xenofield-4.4b',sentinel);return sentinel;
+        }""")
+        page.goto("http://127.0.0.1:8080/experimental/v5/host.html")
+        page.wait_for_function("!!window.__XENOFIELD__ && !!document.querySelector('#v5HostPanel')")
+        assert not page.locator("#v5HostPanel input[type=checkbox]").is_checked()
+        page.evaluate("window.__XENOFIELD__.store.persist()")
+        assert page.evaluate("localStorage.getItem('abyssal-xenofield-4.4b')") == original
+        assert page.evaluate("!!localStorage.getItem('xenofield-v5-host:abyssal-xenofield-4.4b')")
+        page.screenshot(path=str(out/"integrated-editor.png"))
+        (out/"ui-contracts.json").write_text(json.dumps({"gallery":True,"addRemove":True,"saveReopen":True,"invalidImport":True,"legacyStorageIsolation":True,"neutralHostDefault":True},indent=2),encoding="utf-8")
         page.goto("http://127.0.0.1:8080/experimental/v5/qualify.html")
         page.locator("#run").click()
         page.wait_for_function("window.v5Qualification !== undefined", timeout=300000)

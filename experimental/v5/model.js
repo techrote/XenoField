@@ -79,7 +79,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.22,
+      "distance": 10,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Cellular Nebula",
@@ -145,7 +155,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.18,
+      "distance": 10,
+      "target": [
+        0.2,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "The Crystal Sea",
@@ -211,7 +231,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.12,
+      "distance": 9,
+      "target": [
+        0,
+        -0.5,
+        0
+      ]
+    }
   },
   {
     "name": "Filament Cathedral",
@@ -277,7 +307,17 @@ export const GALLERY=[
         "speed": -0.1,
         "phase": 2
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.14,
+      "distance": 10,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Biomorphic Planet",
@@ -343,7 +383,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.22,
+      "distance": 9,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Prismatic Storm",
@@ -409,7 +459,17 @@ export const GALLERY=[
         "speed": -0.25,
         "phase": 3
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.3,
+      "distance": 7.5,
+      "target": [
+        0.2,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Obsidian Escarpment",
@@ -475,7 +535,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.13,
+      "distance": 10,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Coral Reliquary",
@@ -541,7 +611,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.24,
+      "distance": 8,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Chromatic Dunes",
@@ -607,7 +687,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.18,
+      "distance": 9,
+      "target": [
+        0,
+        -0.4,
+        0
+      ]
+    }
   },
   {
     "name": "Polar Choir",
@@ -673,7 +763,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.12,
+      "distance": 8,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Vesicle Archipelago",
@@ -769,7 +869,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.22,
+      "distance": 10,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   },
   {
     "name": "Knotted Light",
@@ -835,7 +945,17 @@ export const GALLERY=[
         "speed": 0.1,
         "phase": 0
       }
-    ]
+    ],
+    "camera": {
+      "yaw": 0.6,
+      "pitch": 0.23,
+      "distance": 7.5,
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
   }
 ];
 export function finite(x,lo,hi,label) {
@@ -859,7 +979,7 @@ export function validateVolume(v) {
 
 export function defaultState(index=0) {
   const g=GALLERY[index]; if(!g) throw new RangeError("unknown composition");
-  return validateState({schema:1,volumes:g.volumes, yaw:.6,pitch:.25,distance:14,target:[0,0,0],steps:96,scale:.75,exposure:1.2,prism:.15,vignette:.25,order:0,fieldRate:1,effectRate:1,orbitRate:.07,skip:true});
+  return validateState({schema:1,volumes:g.volumes, ...g.camera,steps:96,scale:.75,exposure:1.2,prism:.15,vignette:.25,order:0,fieldRate:1,effectRate:1,orbitRate:.07,skip:true});
 }
 
 export function validateState(s) {

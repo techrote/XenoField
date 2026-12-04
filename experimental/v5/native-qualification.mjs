@@ -43,6 +43,21 @@ try{
     await standalone.draw({...s,skip:true},1,2);const b=(await readTexture(d,standalone.target)).values;
     let max=0;for(let i=0;i<a.length;i++)max=Math.max(max,Math.abs(a[i]-b[i]));assert(max<=.002,'Skip mismatch '+max);return {maxDifference:max};
   });
+  await check('Matched performance cohorts',async()=>{
+    const s={...defaultState(0),scale:1,steps:96};const modes={reference:[],optimized:[]};
+    for(let round=0;round<6;round++)for(const skip of (round%2?[true,false]:[false,true]))for(let k=0;k<4;k++){
+      assert(await standalone.draw({...s,skip},1,2));modes[skip?'optimized':'reference'].push({...standalone.samples.at(-1)});
+    }
+    const q=(a,key,p)=>{const x=a.map(z=>z[key]).filter(Number.isFinite).sort((a,b)=>a-b);return x.length?x[Math.ceil(x.length*p)-1]:null;};
+    const metrics=Object.fromEntries(Object.entries(modes).map(([key,a])=>[key,{count:a.length,completionP50:q(a,'completion',.5),completionP95:q(a,'completion',.95),rayGpuP50:q(a,'rayGpuMs',.5)}]));
+    return {metrics,scope:'Matched software Vulkan; not target GPU.'};
+  });
+  await check('Sample-count convergence characterization',async()=>{
+    const rows=[];
+    for(const index of [0,1,11]){const s={...defaultState(index),scale:.5};await standalone.draw({...s,steps:160},1,2);const ref=(await readTexture(d,standalone.target)).values;
+      for(const steps of [32,64,96]){await standalone.draw({...s,steps},1,2);const image=(await readTexture(d,standalone.target)).values;let sum=0,n=0;for(let k=0;k<ref.length;k++){if(k%4===3)continue;sum+=(image[k]-ref[k])**2;n++;}const rmse=Math.sqrt(sum/n);assert(Number.isFinite(rmse));rows.push({world:GALLERY[index].name,steps,referenceSteps:160,rmse});}
+    }return {rows,scope:'160 steps is an internal comparison, not ground truth.'};
+  });
   await check('Empty scene and sustained resource reuse',async()=>{
     const s={...defaultState(),steps:32,scale:.5};await standalone.draw({...s,volumes:[]},0,0);assert.equal(statistics(await readTexture(d,standalone.target)).max[3],0);
     const allocations=standalone.allocations,start=performance.now();

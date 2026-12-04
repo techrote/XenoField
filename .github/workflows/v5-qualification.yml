@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: v5-qualification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   contracts:
     runs-on: ubuntu-24.04
@@ -77,3 +80,23 @@ jobs:
           name: spectral-worlds-native-report
           path: experimental/v5/evidence/native-run/
           if-no-files-found: warn
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exact legacy blob preservation and Windows extracted-launch smoke
+        run: python experimental/v5/package-v5.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectral-worlds-owner-evaluator
+          path: experimental/v5/evidence/package/

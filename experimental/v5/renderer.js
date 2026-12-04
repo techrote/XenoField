@@ -26,6 +26,7 @@ export class SpectralRenderer {
     const context=canvas.getContext('webgpu');
     if(!context){device.destroy();throw new Error('Cannot acquire WebGPU canvas context.');}
     const r=new SpectralRenderer(canvas,device,context,navigator.gpu.getPreferredCanvasFormat(),report);
+    r.adapterInfo={vendor:adapter.info?.vendor,architecture:adapter.info?.architecture,device:adapter.info?.device,description:adapter.info?.description,isFallbackAdapter:adapter.info?.isFallbackAdapter??adapter.isFallbackAdapter??null};
     try{await r.init();return r;}catch(e){r.dispose();throw e;}
   }
   async init(){
@@ -52,8 +53,8 @@ export class SpectralRenderer {
     }
   }
   ensure(state){
-    const rect=this.canvas.getBoundingClientRect();
-    const a=allocation(Math.max(1,rect.width),Math.max(1,rect.height),Math.max(1,window.devicePixelRatio||1),state.scale,this.device.limits.maxTextureDimension2D);
+    const rect=this.fixedExtent||this.canvas.getBoundingClientRect();
+    const a=allocation(Math.max(1,rect.width),Math.max(1,rect.height),this.fixedExtent?1:Math.max(1,window.devicePixelRatio||1),state.scale,this.device.limits.maxTextureDimension2D);
     const key=a.width+'x'+a.height;
     if(key!==this.targetSize){
       // draw() owns a single completed submission; no in-flight texture is retired.
