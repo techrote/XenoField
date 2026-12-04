@@ -1,0 +1,6 @@
+{
+  "cases": 60000,
+  "rejected": 36665,
+  "mismatch": 0,
+  "scope": "Executed CPU analytic support sweep. Does not establish GPU equivalence."
+}

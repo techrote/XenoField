@@ -1,0 +1,163 @@
+{
+  "scope": "Executed CPU JavaScript contracts in code-mode V8 isolate; same function bodies serialized into model.js and contracts.mjs; not WGSL or browser execution.",
+  "total": 39,
+  "passed": 39,
+  "results": [
+    {
+      "name": "12 unique field families",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Spectral Abyss",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Cellular Nebula",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip The Crystal Sea",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Filament Cathedral",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Biomorphic Planet",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Prismatic Storm",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Obsidian Escarpment",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Coral Reliquary",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Chromatic Dunes",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Polar Choir",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Vesicle Archipelago",
+      "pass": true
+    },
+    {
+      "name": "gallery round trip Knotted Light",
+      "pass": true
+    },
+    {
+      "name": "bounds reject NaN",
+      "pass": true
+    },
+    {
+      "name": "bounds reject unknown schema",
+      "pass": true
+    },
+    {
+      "name": "bounds reject fifth volume",
+      "pass": true
+    },
+    {
+      "name": "bounds reject negative extent",
+      "pass": true
+    },
+    {
+      "name": "bounds reject noninteger field",
+      "pass": true
+    },
+    {
+      "name": "bounds reject negative extinction control",
+      "pass": true
+    },
+    {
+      "name": "bounds reject invalid effect order",
+      "pass": true
+    },
+    {
+      "name": "empty scene legal",
+      "pass": true
+    },
+    {
+      "name": "allocation 1080p exact",
+      "pass": true
+    },
+    {
+      "name": "allocation massive request bounded",
+      "pass": true
+    },
+    {
+      "name": "allocation adapter axis bounded",
+      "pass": true
+    },
+    {
+      "name": "invalid dimensions rejected",
+      "pass": true
+    },
+    {
+      "name": "ray outside hits",
+      "pass": true
+    },
+    {
+      "name": "ray inside clips entry",
+      "pass": true
+    },
+    {
+      "name": "parallel miss",
+      "pass": true
+    },
+    {
+      "name": "ray behind camera",
+      "pass": true
+    },
+    {
+      "name": "translated volume",
+      "pass": true
+    },
+    {
+      "name": "homogeneous Beer Lambert",
+      "pass": true
+    },
+    {
+      "name": "zero extinction emission limit",
+      "pass": true
+    },
+    {
+      "name": "partition invariance",
+      "pass": true
+    },
+    {
+      "name": "combined overlapping extinction commutative",
+      "pass": true
+    },
+    {
+      "name": "uniform layout 448 bytes",
+      "pass": true
+    },
+    {
+      "name": "uniform field and volume count",
+      "pass": true
+    },
+    {
+      "name": "unused volume records zeroed",
+      "pass": true
+    },
+    {
+      "name": "camera orthonormal",
+      "pass": true
+    },
+    {
+      "name": "camera angle wraps",
+      "pass": true
+    }
+  ]
+}
