@@ -1,0 +1,37 @@
+import {MAX_VOLUMES,BUDGET,MAX_PIXELS,FLOATS,FIELD_NAMES,GALLERY,validateVolume,defaultState,validateState,allocation,rayBox,integrateStep,wrapAngle,packUniform} from './model.js';
+function runContracts() {
+  const results=[];
+  const check=(name,fn)=>{try{if(!fn())throw new Error("false assertion");results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:String(e)});}};
+  const near=(a,b,t=1e-10)=>Math.abs(a-b)<t;
+  const rejects=fn=>{try{fn();return false;}catch{return true;}};
+  check("12 unique field families",()=>FIELD_NAMES.length===12&&new Set(GALLERY.flatMap(g=>g.volumes.map(v=>v.field))).size===12);
+  for(let i=0;i<GALLERY.length;i++)check("gallery round trip "+GALLERY[i].name,()=>JSON.stringify(defaultState(i))===JSON.stringify(validateState(JSON.parse(JSON.stringify(defaultState(i))))));
+  check("bounds reject NaN",()=>rejects(()=>validateState({...defaultState(),scale:NaN})));
+  check("bounds reject unknown schema",()=>rejects(()=>validateState({...defaultState(),schema:2})));
+  check("bounds reject fifth volume",()=>rejects(()=>validateState({...defaultState(),volumes:Array(5).fill(GALLERY[0].volumes[0])})));
+  check("bounds reject negative extent",()=>rejects(()=>validateVolume({...GALLERY[0].volumes[0],half:[-1,1,1]})));
+  check("bounds reject noninteger field",()=>rejects(()=>validateVolume({...GALLERY[0].volumes[0],field:1.2})));
+  check("bounds reject negative extinction control",()=>rejects(()=>validateVolume({...GALLERY[0].volumes[0],optical:[1,-1,1,0]})));
+  check("bounds reject invalid effect order",()=>rejects(()=>validateState({...defaultState(),order:2})));
+  check("empty scene legal",()=>validateState({...defaultState(),volumes:[]}).volumes.length===0);
+  check("allocation 1080p exact",()=>allocation(1920,1080,1,1).bytes===24883200);
+  check("allocation massive request bounded",()=>{const a=allocation(16000,9000,2,1);return a.width*a.height<=MAX_PIXELS&&a.bytes<=BUDGET;});
+  check("allocation adapter axis bounded",()=>allocation(4000,100,1,1,512).width<=512);
+  check("invalid dimensions rejected",()=>rejects(()=>allocation(0,100,1,1)));
+  check("ray outside hits",()=>JSON.stringify(rayBox([0,0,4],[0,0,-1],[0,0,0],[1,1,1]))==="[3,5]");
+  check("ray inside clips entry",()=>JSON.stringify(rayBox([0,0,0],[0,0,1],[0,0,0],[1,1,1]))==="[0,1]");
+  check("parallel miss",()=>rayBox([2,0,4],[0,0,-1],[0,0,0],[1,1,1])===null);
+  check("ray behind camera",()=>rayBox([0,0,4],[0,0,1],[0,0,0],[1,1,1])===null);
+  check("translated volume",()=>JSON.stringify(rayBox([4,0,4],[0,0,-1],[4,0,0],[1,1,1]))==="[3,5]");
+  check("homogeneous Beer Lambert",()=>{const a=integrateStep([0,0,0],[1,1,1],[.2,1,2],[1,1,1],3);return a.transmittance.every((v,i)=>near(v,Math.exp(-[.2,1,2][i]*3)))&&a.radiance.every((v,i)=>near(v,(1-a.transmittance[i])/[.2,1,2][i]));});
+  check("zero extinction emission limit",()=>integrateStep([0,0,0],[1,1,1],[0,0,0],[2,3,4],.5).radiance.every((v,i)=>near(v,[1,1.5,2][i])));
+  check("partition invariance",()=>{let a={radiance:[0,0,0],transmittance:[1,1,1]};for(let i=0;i<100;i++)a=integrateStep(a.radiance,a.transmittance,[.3,.8,1.2],[2,.5,1],.03);const b=integrateStep([0,0,0],[1,1,1],[.3,.8,1.2],[2,.5,1],3);return [...a.radiance,...a.transmittance].every((v,i)=>near(v,[...b.radiance,...b.transmittance][i]));});
+  check("combined overlapping extinction commutative",()=>{const sum=(a,b)=>a.map((x,i)=>x+b[i]);const a=integrateStep([0,0,0],[1,1,1],sum([1,2,3],[.5,.3,.1]),sum([.4,.5,.6],[.2,.8,.1]),.2);const b=integrateStep([0,0,0],[1,1,1],sum([.5,.3,.1],[1,2,3]),sum([.2,.8,.1],[.4,.5,.6]),.2);return JSON.stringify(a)===JSON.stringify(b);});
+  check("uniform layout 448 bytes",()=>packUniform(defaultState(),1920,1080,0,0).byteLength===448);
+  check("uniform field and volume count",()=>{const s=defaultState(1),a=packUniform(s,960,540,2,3);return a[17]===2&&a[35]===1&&a[55]===10&&a[15]===2&&a[22]===3;});
+  check("unused volume records zeroed",()=>Array.from(packUniform(defaultState(),1920,1080,0,0).slice(72)).every(x=>x===0));
+  check("camera orthonormal",()=>{const a=packUniform(defaultState(),1920,1080,0,0);const u=Array.from(a.slice(12,15)),r=Array.from(a.slice(8,11)),f=Array.from(a.slice(4,7)),dot=(x,y)=>x.reduce((s,v,i)=>s+v*y[i],0);return Math.abs(dot(u,r))+Math.abs(dot(r,f))+Math.abs(dot(u,f))<1e-6&&[u,r,f].every(x=>Math.abs(dot(x,x)-1)<1e-6);});
+  check("camera angle wraps",()=>Math.abs(wrapAngle(20))<=Math.PI);
+  return results;
+}
+const results=runContracts();for(const r of results)console.log((r.pass?'PASS ':'FAIL ')+r.name+(r.error?' '+r.error:''));if(results.some(r=>!r.pass))process.exitCode=1;
