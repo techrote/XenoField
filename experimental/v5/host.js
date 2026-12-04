@@ -12,9 +12,11 @@ export function hostShader(){
   let code=RAY_WGSL;
   code=replaceExact(code,'@vertex fn vs(', '@vertex fn quad(');
   code=replaceExact(code,'@group(0) @binding(0) var<uniform> u: Params;',
-    '@group(0) @binding(0) var<uniform> u: Params;\n@group(0) @binding(1) var sceneDepth: texture_2d<f32>;\n@group(0) @binding(2) var sceneHDR: texture_2d<f32>;\n@group(0) @binding(3) var sceneNormal: texture_2d<f32>;');
+    '@group(0) @binding(0) var<uniform> u: Params;\n@group(0) @binding(1) var sceneDepth: texture_2d<f32>;\n@group(0) @binding(2) var sceneHDR: texture_2d<f32>;\n@group(0) @binding(3) var sceneNormal: texture_2d<f32>;\n@group(0) @binding(4) var spectralLUT: texture_2d<f32>;');
   code=replaceExact(code,'let ndc=vec2<f32>(pixel.x/u.viewport.x*2.0-1.0,1.0-pixel.y/u.viewport.y*2.0);',
-    'let uv=(pixel.xy-u.reserved.xy)/u.viewport.xy;\n  let ndc=vec2<f32>(uv.x*2.0-1.0,1.0-uv.y*2.0);\n  let coord=vec2<i32>(pixel.xy);\n  let scene=textureLoad(sceneHDR,coord,0);\n  let opaqueDepth=textureLoad(sceneDepth,coord,0).r/max(u.reserved.z,0.001);');
+    'let uv=(pixel.xy-u.reserved.xy)/u.viewport.xy;\n  let ndc=vec2<f32>(uv.x*2.0-1.0,1.0-uv.y*2.0);\n  let coord=vec2<i32>(pixel.xy);\n  var scene=textureLoad(sceneHDR,coord,0);\n  let opaqueDepth=textureLoad(sceneDepth,coord,0).r/max(u.reserved.z,0.001);');
+  code=replaceExact(code,'let ro=u.originFar.xyz;',
+    'let surface=textureLoad(sceneNormal,coord,0);\n  if(u.effects.w>0.0&&length(surface.xyz)>0.5){let fresnel=1.0-clamp(abs(dot(normalize(surface.xyz),rd)),0.0,1.0);let film=0.5+0.5*cos(vec3<f32>(12.0*fresnel+u.viewport.z*0.3)+vec3<f32>(0.0,2.094395,4.18879));let lut=textureLoad(spectralLUT,vec2<i32>(i32(clamp(fresnel*255.0,0.0,255.0)),0),0).rgb;let color=mix(film,lut,0.5);scene=vec4<f32>(scene.rgb*mix(vec3<f32>(1.0),color*1.7,u.effects.w),scene.a);}\n  let ro=u.originFar.xyz;');
   code=replaceExact(code,'hit[j]=intersect_box(ro,rd,u.volumes[j]);',
     'hit[j]=intersect_box(ro,rd,u.volumes[j]);\n    hit[j].y=min(hit[j].y,opaqueDepth);');
   code=replaceExact(code,'return vec4<f32>(background(rd),0.0);','return scene;');
@@ -23,11 +25,11 @@ export function hostShader(){
   code=replaceExact(code,'return vec4<f32>(min(hdr,vec3<f32>(60000.0)),depth);','return vec4<f32>(min(hdr,vec3<f32>(60000.0)),scene.a);');
   return code;
 }
-export const hostControl={enabled:false,scene:defaultState(),origin:[0,0,0],worldScale:16,amount:1,normalMask:0,transition:null,revision:0,status:'OFF',metrics:null};
+export const hostControl={enabled:false,scene:defaultState(),origin:[0,0,0],worldScale:16,amount:1,normalMask:0,surfaceFilm:0,transition:null,revision:0,status:'OFF',metrics:null};
 export function validatePlacement(v){
   const scalar=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
-  if(!Array.isArray(v.origin)||v.origin.length!==3||!v.origin.every(x=>scalar(x,-10000,10000))||!scalar(v.worldScale,1,128)||!scalar(v.amount,0,1)||!scalar(v.normalMask,0,1))throw Error('Invalid host placement or mask.');
-  return {origin:[...v.origin],worldScale:v.worldScale,amount:v.amount,normalMask:v.normalMask};
+  if(!Array.isArray(v.origin)||v.origin.length!==3||!v.origin.every(x=>scalar(x,-10000,10000))||!scalar(v.worldScale,1,128)||!scalar(v.amount,0,1)||!scalar(v.normalMask,0,1)||!scalar(v.surfaceFilm??0,0,1))throw Error('Invalid host placement or mask.');
+  return {origin:[...v.origin],worldScale:v.worldScale,amount:v.amount,normalMask:v.normalMask,surfaceFilm:v.surfaceFilm??0};
 }
 export function hostPlan(plan,width,height,auxActive){
   if(!plan||!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)return {allowed:false,extraBytes:0};
@@ -44,7 +46,7 @@ export function packHostUniform(scene,placement,r,fieldTime,effectTime){
   a.set([...u.subarray(28,31),u[27]],4);
   a.set(u.subarray(20,24),8);
   a.set([...u.subarray(24,27),fieldTime],12);
-  a[26]=v.normalMask;
+  a[26]=v.normalMask;a[27]=v.surfaceFilm;
   a.set([...(r.frameJitter||[0,0]),v.worldScale,v.amount],28);
   return a;
 }
@@ -53,7 +55,7 @@ class HostVolume {
   async init(){
     this.layout=this.d.createBindGroupLayout({entries:[
       {binding:0,visibility:GPUShaderStage.FRAGMENT,buffer:{type:'uniform',minBindingSize:FLOATS*4}},
-      ...[1,2,3].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'unfilterable-float'}}))
+      ...[1,2,3,4].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'unfilterable-float'}}))
     ]});
     this.pipeline=await safePipeline(this.d,'V5 integrated spectral volume',hostShader(),'ray_main',['rgba16float'],this.d.createPipelineLayout({bindGroupLayouts:[this.layout]}));
     this.buffer=this.d.createBuffer({label:'V5 host scene parameters',size:FLOATS*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
@@ -96,7 +98,7 @@ class HostVolume {
     const g=this.g;
     if(!this.active||!this.target)return input;
     if(!this.bind||this.lastHDR!==input||this.lastDepth!==g.aux.depth||this.lastNormal!==g.aux.surface){
-      this.bind=this.d.createBindGroup({layout:this.layout,entries:[{binding:0,resource:{buffer:this.buffer}},{binding:1,resource:g.aux.depth.createView()},{binding:2,resource:input.createView()},{binding:3,resource:g.aux.surface.createView()}]});
+      this.bind=this.d.createBindGroup({layout:this.layout,entries:[{binding:0,resource:{buffer:this.buffer}},{binding:1,resource:g.aux.depth.createView()},{binding:2,resource:input.createView()},{binding:3,resource:g.aux.surface.createView()},{binding:4,resource:this.r.lutTexture.createView()}]});
       this.lastHDR=input;this.lastDepth=g.aux.depth;this.lastNormal=g.aux.surface;
     }
     renderPass(encoder,this.pipeline,this.bind,[this.target],'V5 Spectral Transport',g.timing);
@@ -153,6 +155,7 @@ export function mountHostPanel(){
   number('World scale',16,1,128,1,x=>hostControl.worldScale=x);
   number('Blend',1,0,1,.05,x=>hostControl.amount=x);
   number('Normal mask',0,0,1,.05,x=>hostControl.normalMask=x);
+  number('Surface film / LUT',0,0,1,.05,x=>hostControl.surfaceFilm=x);
   const save=b('Export V5 layer',()=>{const blob=new Blob([JSON.stringify({scene:hostControl.scene,...validatePlacement(hostControl)},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='spectral-world-layer.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   const input=document.createElement('input');input.type='file';input.accept='.json,application/json';row('Import V5 layer',input);
   input.onchange=async()=>{try{const f=input.files[0];if(!f)return;if(f.size>65536)throw Error('Layer too large');const data=JSON.parse(await f.text()),scene=validateState(data.scene),placement=validatePlacement(data);Object.assign(hostControl,placement);setHostScene(scene);axis.forEach((e,i)=>e.value=placement.origin[i]);msg.textContent='Imported; numeric placement controls may need refresh.';}catch(e){msg.textContent=e.message;}};

@@ -20,6 +20,8 @@ jobs:
           for f in experimental/v5/*.js experimental/v5/*.mjs; do node --check "$f" || exit 1; done
           node experimental/v5/contracts.mjs
           node experimental/v5/lattice-contract.mjs
+          node experimental/v5/host-contract.mjs
+          node experimental/v5/build-host.mjs --check
       - name: Legacy source and regression checks
         run: npm test
   browser:
@@ -42,4 +44,29 @@ jobs:
         with:
           name: spectral-worlds-browser-report
           path: experimental/v5/evidence/browser-run/
+          if-no-files-found: warn
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install chromium
+      - run: npm install --no-save --package-lock=false webgpu@0.6.0
+      - name: Native software Vulkan readback
+        run: |
+          icd="$(find "$HOME/.cache/ms-playwright" -name vk_swiftshader_icd.json -print -quit)"
+          test -n "$icd"
+          VK_ICD_FILENAMES="$icd" node experimental/v5/native-qualification.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spectral-worlds-native-report
+          path: experimental/v5/evidence/native-run/
           if-no-files-found: warn

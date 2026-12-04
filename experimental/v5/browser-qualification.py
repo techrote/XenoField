@@ -20,7 +20,7 @@ try:
         except OSError:
             time.sleep(.25)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--enable-unsafe-webgpu", "--use-angle=swiftshader", "--enable-features=Vulkan", "--disable-vulkan-surface"])
+        browser = p.chromium.launch(channel="chromium", headless=True, args=["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--enable-features=Vulkan", "--disable-vulkan-surface", "--enable-logging=stderr"])
         page = browser.new_page(viewport={"width":1000,"height":800},device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -39,6 +39,7 @@ try:
         report["pageErrors"] = errors
         (out/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
         page.screenshot(path=str(out/"qualification.png"),full_page=True)
+        print(json.dumps({k:v for k,v in report.items() if k!="captures"},indent=2),flush=True)
         status = 0 if report["disposition"].startswith("PASS") and not errors else 1
         browser.close()
 except Exception as exc:
