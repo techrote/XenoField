@@ -1,4 +1,6 @@
 import {KineticCompositorGPU} from '../../src/render/kinetic/compositor.js';
+import {TemporalFieldGPU} from '../../src/render/kinetic/temporal.js';
+import {KINETIC_UNIFORM_BYTES} from '../../src/render/kinetic/common.js';
 import {safePipeline,texture,renderPass} from '../../src/render/kinetic/gpu-utils.js';
 import {defaultState,validateState,packUniform,FLOATS,GALLERY,FIELD_NAMES} from './model.js';
 import {RAY_WGSL} from './shaders.js';
@@ -112,6 +114,19 @@ const owners=new WeakMap();
 let installed=false;
 export function installHostBridge(){
   if(installed)return;installed=true;
+  // V4.4b expanded the shared uniform to 80 vec4s but retained a 1024-byte
+  // per-history allocation. Repair the derived host before any track is used.
+  // This patch is not loaded by the preserved V4.4b application.
+  const track=TemporalFieldGPU.prototype.track;
+  TemporalFieldGPU.prototype.track=function(name,w,h){
+    const t=track.call(this,name,w,h);
+    if(t.uniform.size<KINETIC_UNIFORM_BYTES){
+      const old=t.uniform;
+      t.uniform=this.d.createBuffer({label:name+' V5 history controls',size:KINETIC_UNIFORM_BYTES,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+      this.g.r.retire([old]);
+    }
+    return t;
+  };
   const p=KineticCompositorGPU.prototype,init=p.init,prepare=p.prepare,before=p.beforeScene,after=p.afterScene,dispose=p.dispose,metrics=p.metrics;
   p.init=async function(){await init.call(this);const v=new HostVolume(this);owners.set(this,v);try{await v.init();}catch(e){hostControl.status='V5 PIPELINE ERROR: '+e.message;this.fail('V5 spectral transport',e);}};
   p.prepare=function(s,dt){prepare.call(this,s,dt);owners.get(this)?.prepare(s,dt);};

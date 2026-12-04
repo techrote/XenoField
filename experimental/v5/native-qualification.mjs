@@ -64,9 +64,17 @@ try{
   await check('Host exact disabled restoration',async()=>{hostControl.enabled=false;const stats=await frame();assert.equal(stats.sha256,baseline.sha256);assert(!host.kinetic.passCounts['V5 Spectral Transport']);return {stats};});
   await check('Host depth / LUT / signed bloom / feedback integration',async()=>{
     hostControl.enabled=true;hostControl.surfaceFilm=.5;setHostScene({...defaultState(0),steps:32});hostControl.origin=[0,12,0];hostControl.worldScale=12;
-    s=cleanSettings({...s,sceneMode:'liquid',colourEnabled:true,positiveEnabled:true,darkEnabled:true,feedbackEnabled:true,temporalSamples:'2'});
+    s=cleanSettings({...s,sceneMode:'liquid',paused:false,colourEnabled:true,positiveEnabled:true,darkEnabled:true,feedbackEnabled:true,temporalSamples:'2'});
     await frame(s);const stats=await frame(s);assert.equal(stats.nonfinite,0);for(const key of ['V5 Spectral Transport','SceneAux','Colour LUT','Positive Bloom','Dark Bloom','Feedback','Temporal'])assert(host.kinetic.passCounts[key],key);
     await writePresentationPNG(path.join(out,'host-composite.png'),await readTexture(host.device,c.target));return {stats,passes:host.kinetic.passCounts,metrics:host.metrics()};
+  });
+  await check('Host procedural clouds + cached XenoVolume histories',async()=>{
+    s=cleanSettings({...s,sceneMode:'field',procCloudEnabled:true,procCloudCacheRes:16,procCloudRaySteps:8,procCloudLightSteps:1,volumeEnabled:true,volumeResolution:'16',volumeRenderScale:'4',volumeSteps:'8',volumeTemporal:true});
+    const stats=await frame(s);assert.equal(stats.nonfinite,0);
+    for(const key of ['V5 Spectral Transport','Cloud Raymarch','Cloud Composite','Volume Raymarch','Volume Composite','Temporal'])assert(host.kinetic.passCounts[key],key);
+    for(const [name,t] of host.kinetic.temporal.tracks)assert.equal(t.uniform.size,1280,name);
+    await writePresentationPNG(path.join(out,'host-cloud-volume.png'),await readTexture(host.device,c.target));
+    return {stats,passes:host.kinetic.passCounts,metrics:host.kinetic.metrics()};
   });
   assert.equal(report.errors.length,0);report.disposition='PASS (bounded native offscreen campaign only)';
 }catch(e){report.disposition='FAIL / BLOCKED';report.error=String(e);process.exitCode=1;console.error(e);}

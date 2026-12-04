@@ -20,11 +20,26 @@ try:
         except OSError:
             time.sleep(.25)
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chromium", headless=True, args=["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--enable-features=Vulkan", "--disable-vulkan-surface", "--enable-logging=stderr"])
+        browser = p.chromium.launch(channel="chromium", headless=True, args=["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-features=Vulkan", "--enable-logging=stderr"], dumpio=True)
         page = browser.new_page(viewport={"width":1000,"height":800},device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto("http://127.0.0.1:8080/experimental/v5/")
+        probe = page.evaluate("""async () => {
+          const result={navigatorGPU:!!navigator.gpu,offscreen:false,canvas:false};
+          let d,ctx,c;
+          try{
+            const a=await navigator.gpu?.requestAdapter();if(!a)throw Error('No adapter');
+            result.adapter={vendor:a.info.vendor,architecture:a.info.architecture,description:a.info.description,isFallbackAdapter:a.info.isFallbackAdapter};
+            d=await a.requestDevice();d.lost.then(x=>result.loss=x.message);
+            const clear=async t=>{const e=d.createCommandEncoder(),p=e.beginRenderPass({colorAttachments:[{view:t.createView(),clearValue:{r:1,g:0,b:0,a:1},loadOp:'clear',storeOp:'store'}]});p.end();d.queue.submit([e.finish()]);await d.queue.onSubmittedWorkDone();};
+            const t=d.createTexture({size:[8,8],format:'rgba8unorm',usage:GPUTextureUsage.RENDER_ATTACHMENT});await clear(t);t.destroy();result.offscreen=true;
+            c=document.createElement('canvas');c.width=8;c.height=8;document.body.append(c);ctx=c.getContext('webgpu');ctx.configure({device:d,format:navigator.gpu.getPreferredCanvasFormat()});await clear(ctx.getCurrentTexture());result.canvas=true;
+          }catch(e){result.error=String(e);}finally{ctx?.unconfigure();c?.remove();d?.destroy();}
+          return result;
+        }""")
+        (out/"platform-probe.json").write_text(json.dumps(probe,indent=2),encoding="utf-8")
+        print("PLATFORM PROBE",json.dumps(probe),flush=True)
         page.get_by_role("button",name="Cellular Nebula",exact=True).click()
         assert page.locator("#description").inner_text().startswith("Overlapping")
         page.get_by_role("button",name="Add",exact=True).click()
