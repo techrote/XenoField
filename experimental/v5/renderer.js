@@ -22,7 +22,7 @@ export class SpectralRenderer {
     if(!navigator.gpu)throw new Error('Native WebGPU unavailable on this origin/browser.');
     const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
     if(!adapter)throw new Error('No usable WebGPU adapter.');
-    const device=await adapter.requestDevice();
+    const device=await adapter.requestDevice({requiredFeatures:adapter.features.has('timestamp-query')?['timestamp-query']:[]});
     const context=canvas.getContext('webgpu');
     if(!context){device.destroy();throw new Error('Cannot acquire WebGPU canvas context.');}
     const r=new SpectralRenderer(canvas,device,context,navigator.gpu.getPreferredCanvasFormat(),report);
@@ -41,6 +41,12 @@ export class SpectralRenderer {
       this.post=await make('V5 composite',post,'post_main',this.format,this.postLayout);
       this.rayBind=d.createBindGroup({layout:this.rayLayout,entries:[{binding:0,resource:{buffer:this.uniform}}]});
       this.context.configure({device:d,format:this.format,alphaMode:'opaque'});
+      this.timestampSupported=d.features.has('timestamp-query');
+      if(this.timestampSupported){
+        this.query=d.createQuerySet({type:'timestamp',count:4});
+        this.queryResolve=d.createBuffer({size:32,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC});
+        this.queryRead=d.createBuffer({size:32,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      }
     }finally{
       const error=await d.popErrorScope();if(error)throw new Error(error.message);
     }
@@ -69,26 +75,35 @@ export class SpectralRenderer {
       this.ensure(s);
       this.device.queue.writeBuffer(this.uniform,0,packUniform(s,this.plan.width,this.plan.height,fieldTime,effectTime));
       const enc=this.device.createCommandEncoder({label:'Spectral worlds frame'});
-      const render=(label,view,pipeline,bind)=>{
-        const p=enc.beginRenderPass({label,colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:0}}]});
+      const measure=!!this.query&&this.frameCount%4===0;
+      const render=(label,view,pipeline,bind,slot)=>{
+        const timestampWrites=measure?{querySet:this.query,beginningOfPassWriteIndex:slot,endOfPassWriteIndex:slot+1}:null;
+        const p=enc.beginRenderPass({label,colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:0}}],...(timestampWrites?{timestampWrites}:{})});
         p.setPipeline(pipeline);p.setBindGroup(0,bind);p.draw(3);p.end();
       };
-      render('Analytic multivolume integration',this.targetView,this.ray,this.rayBind);
-      render('Ordered optical compositor',this.context.getCurrentTexture().createView(),this.post,this.postBind);
+      render('Analytic multivolume integration',this.targetView,this.ray,this.rayBind,0);
+      render('Ordered optical compositor',this.context.getCurrentTexture().createView(),this.post,this.postBind,2);
+      if(measure){enc.resolveQuerySet(this.query,0,4,this.queryResolve,0);enc.copyBufferToBuffer(this.queryResolve,0,this.queryRead,0,32);}
       const encoded=now();
       this.device.queue.submit([enc.finish()]);
       await this.device.queue.onSubmittedWorkDone();
       if(this.closed)return false;
       this.frameCount++;
-      this.samples.push({cpuEncode:encoded-start,completion:now()-start});
+      const completion=now()-start;
+      let rayGpuMs=null,postGpuMs=null;
+      if(measure){
+        await this.queryRead.mapAsync(GPUMapMode.READ);
+        try{const q=new BigUint64Array(this.queryRead.getMappedRange());if(q[1]>=q[0]&&q[3]>=q[2]){rayGpuMs=Number(q[1]-q[0])/1e6;postGpuMs=Number(q[3]-q[2])/1e6;}}finally{this.queryRead.unmap();}
+      }
+      this.samples.push({cpuEncode:encoded-start,completion,rayGpuMs,postGpuMs});
       if(this.samples.length>180)this.samples.shift();
       return true;
     }catch(e){this.report('Render stopped: '+e.message);this.closed=true;throw e;}
     finally{this.busy=false;}
   }
   metrics(){
-    const quant=(key,q)=>{const s=this.samples.map(x=>x[key]).sort((a,b)=>a-b);return s.length?s[Math.ceil(s.length*q)-1]:null;};
-    return {frameCount:this.frameCount,sampleCount:this.samples.length,cpuEncodeP50:quant('cpuEncode',.5),completionP50:quant('completion',.5),completionP95:quant('completion',.95),completionP99:quant('completion',.99),estimatedTextureBytes:this.plan?.bytes??0,textureAllocations:this.allocations,requested:[this.plan?.requestedWidth??0,this.plan?.requestedHeight??0],effective:[this.plan?.width??0,this.plan?.height??0],inFlight:this.busy?1:0,errors:[...this.errors]};
+    const quant=(key,q)=>{const s=this.samples.map(x=>x[key]).filter(Number.isFinite).sort((a,b)=>a-b);return s.length?s[Math.ceil(s.length*q)-1]:null;};
+    return {frameCount:this.frameCount,sampleCount:this.samples.length,cpuEncodeP50:quant('cpuEncode',.5),completionP50:quant('completion',.5),completionP95:quant('completion',.95),completionP99:quant('completion',.99),timestampSupported:this.timestampSupported,timestampSamples:this.samples.filter(x=>Number.isFinite(x.rayGpuMs)).length,rayGpuP50:quant('rayGpuMs',.5),rayGpuP95:quant('rayGpuMs',.95),postGpuP50:quant('postGpuMs',.5),estimatedTextureBytes:this.plan?.bytes??0,textureAllocations:this.allocations,requested:[this.plan?.requestedWidth??0,this.plan?.requestedHeight??0],effective:[this.plan?.width??0,this.plan?.height??0],inFlight:this.busy?1:0,errors:[...this.errors]};
   }
   async readHDR(){
     if(this.closed||this.busy||!this.target)throw new Error('Readback requires idle live renderer with completed frame.');
@@ -113,6 +128,6 @@ export class SpectralRenderer {
     this.disposed=true;this.closed=true;
     this.device.removeEventListener('uncapturederror',this.onError);
     this.context.unconfigure();
-    this.target?.destroy();this.uniform?.destroy();this.device.destroy();
+    this.target?.destroy();this.uniform?.destroy();this.query?.destroy();this.queryResolve?.destroy();this.queryRead?.destroy();this.device.destroy();
   }
 }

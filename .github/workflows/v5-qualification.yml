@@ -21,6 +21,7 @@ jobs:
           node experimental/v5/contracts.mjs
           node experimental/v5/lattice-contract.mjs
           node experimental/v5/host-contract.mjs
+          node experimental/v5/support-contract.mjs
           node experimental/v5/build-host.mjs --check
       - name: Legacy source and regression checks
         run: npm test
