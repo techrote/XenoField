@@ -20,7 +20,7 @@ try:
         except OSError:
             time.sleep(.25)
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chromium", headless=True, args=["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-features=Vulkan", "--enable-logging=stderr"], dumpio=True)
+        browser = p.chromium.launch(channel="chromium", headless=True, args=["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-vulkan=swiftshader", "--enable-features=Vulkan", "--enable-logging=stderr"])
         page = browser.new_page(viewport={"width":1000,"height":800},device_scale_factor=1)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -47,6 +47,7 @@ try:
         page.get_by_role("button",name="Remove",exact=True).click()
         assert page.locator("#volumeSelect option").count() == 2
         page.screenshot(path=str(out/"editor.png"))
+        page.get_by_text("Scene persistence",exact=True).click()
         with page.expect_download() as download:
             page.locator("#save").click()
         saved = download.value
